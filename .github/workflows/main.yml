@@ -4,7 +4,6 @@ name: Build Rinku Android ARM64
 on:
   push:
     branches: [main, master]
-  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -24,17 +23,36 @@ jobs:
           distribution: temurin
           java-version: '21'
 
+      - name: Extract Rinku source if needed
+        shell: bash
+        run: |
+          if ! find . -name settings.gradle -o -name settings.gradle.kts | grep -q .; then
+            ZIP=$(find . -maxdepth 2 -iname '*Rinku*.zip' -print -quit)
+            if [ -z "$ZIP" ]; then
+              ZIP=$(find . -maxdepth 2 -name '*.zip' -print -quit)
+            fi
+            if [ -z "$ZIP" ]; then
+              echo "ERROR: No Rinku source ZIP found."
+              echo "Repository contents:"
+              find . -maxdepth 3 -type f
+              exit 1
+            fi
+            mkdir extracted
+            unzip -q "$ZIP" -d extracted
+          fi
+
       - name: Find Rinku project
         shell: bash
         run: |
-          PROJECT_FILE=$(find . -name settings.gradle -not -path '*/.gradle/*' -print -quit)
-          if [ -z "$PROJECT_FILE" ]; then
-            echo "ERROR: settings.gradle not found"
+          FILE=$(find . -name settings.gradle -o -name settings.gradle.kts | head -n 1)
+          if [ -z "$FILE" ]; then
+            echo "ERROR: settings.gradle still missing."
+            find . -maxdepth 4 -type f
             exit 1
           fi
-          PROJECT_DIR=$(dirname "$PROJECT_FILE")
-          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
-          echo "Found project: $PROJECT_DIR"
+          DIR=$(dirname "$FILE")
+          echo "PROJECT_DIR=$DIR" >> "$GITHUB_ENV"
+          echo "Found Rinku at $DIR"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -47,7 +65,6 @@ jobs:
       - name: Upload Fabric JAR
         uses: actions/upload-artifact@v4
         with:
-          name: Rinku-Fabric-1.21.11
+          name: Rinku-Fabric
           path: ${{ env.PROJECT_DIR }}/fabric/build/libs/*.jar
           if-no-files-found: error
-
